@@ -49,9 +49,11 @@ export default function BookController(fastify: FastifyInstance) {
             response: {
                 200: {
                     type: 'object',
+                    required: ['meta', 'books'],
                     properties: {
                         meta: {
                             type: 'object',
+                            required: ['total', 'page', 'limit'],
                             properties: {
                                 total: {type: 'integer'},
                                 page: {type: 'integer'},

@@ -35,11 +35,12 @@ export default function AdminController(fastify: FastifyInstance) {
                     type: "array",
                     items: {
                         type: "object",
+                        required: ["id", "userName", "email", "role"],
                         properties: {
                             id: {type: "integer"},
                             userName: {type: "string"},
                             email: {type: "string"},
-                            role: {type: "string"},
+                            role: {type: "string", enum: apiRoleNames},
                         }
                     }
                 },
@@ -87,10 +88,11 @@ export default function AdminController(fastify: FastifyInstance) {
             response: {
                 200: {
                     type: "object",
+                    required: ["id", "userName", "role"],
                     properties: {
                         id: {type: "integer"},
                         userName: {type: "string"},
-                        role: {type: "string"},
+                        role: {type: "string", enum: apiRoleNames},
                     }
                 },
                 400: errorSchema,

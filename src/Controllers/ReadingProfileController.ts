@@ -5,7 +5,7 @@ import ConflictError from "../Types/Errors/ConflictError";
 import {LanguageLevel, ReadingLength, ReadingMotivation, ReadingProfile} from "../Model/ReadingProfile";
 
 //The enums are numeric, so Object.values would also return the numbers. Only keep the names ("A2", "Short", ...)
-const enumNames = (e: object) => Object.keys(e).filter(key => isNaN(Number(key)));
+export const enumNames = (e: object) => Object.keys(e).filter(key => isNaN(Number(key)));
 
 interface ReadingProfileBody {
     languageLevel: string;

@@ -28,6 +28,7 @@ The API reference (OpenAPI, rendered by Scalar) is at `http://localhost:3000/ref
 | `npm run lint` | Lint the code (see [Linting](#linting)) |
 | `npm run import:books` | Replace the MongoDB catalogue with the contents of the .xlsx |
 | `npm run assign:role -- <user> <role>` | Give a user the Student, Teacher or Admin role |
+| `npm run gen:openapi` | Write the OpenAPI spec to `openapi.json` (see [API types for the frontend](#api-types-for-the-frontend)) |
 
 ## .env setup
 
@@ -54,7 +55,8 @@ cp .env.example .env
 ```
 fastify-backend/
 ├── src/
-│   ├── index.ts                  # Entry point: Fastify setup, OpenAPI docs, route registration
+│   ├── index.ts                  # Entry point: connects MongoDB, seeds roles, starts the server
+│   ├── app.ts                    # buildApp(): Fastify setup, OpenAPI docs, shared schemas (Book, ReadingProfile), routes
 │   ├── Controllers/              # Route handlers, one file per resource (+ *.test.ts route tests)
 │   │   ├── AdminController.ts
 │   │   ├── AuthController.ts
@@ -82,6 +84,7 @@ fastify-backend/
 │   │   └── Errors/               # Custom HTTP error classes (400, 401, 403, 404, 409)
 │   └── scripts/
 │       ├── assignRole.ts         # npm run assign:role -- <username or email> <role>
+│       ├── exportOpenApi.ts      # npm run gen:openapi (writes openapi.json, no database or server needed)
 │       └── importBooks.ts        # npm run import:books (imports the .xlsx catalogue into MongoDB)
 ├── db/
 │   ├── config.js                 # sequelize-cli config (reads .env)
@@ -93,6 +96,7 @@ fastify-backend/
 ├── dist/                         # Compiled JavaScript output of `npm run build` (generated)
 ├── .sequelizerc                  # Points sequelize-cli at db/
 ├── .env.example                  # Template for .env
+├── openapi.json                  # Generated OpenAPI spec, the frontend builds its API types from it (npm run gen:openapi)
 ├── VrijLezenOpMaat Leescatalogus 1.0.xlsx  # Book catalogue used by import:books
 ├── package.json
 └── tsconfig.json
@@ -150,14 +154,32 @@ The code is linted with [ESLint](https://eslint.org/) and [typescript-eslint](ht
 
 Unused function parameters are allowed when they start with `_` (e.g. `(_req, reply) => ...`).
 
+## API types for the frontend
+
+The frontend doesn't copy the backend's types by hand. Its types are generated from the JSON schemas on the routes:
+
+1. Every route declares its `body`, `querystring`, `params` and `response` schemas. `@fastify/swagger` turns them into an OpenAPI spec.
+2. `npm run gen:openapi` builds the app with `buildApp()` (without connecting to a database or listening) and writes that spec to `openapi.json`.
+3. In `bookfrontend`, `npm run gen:api` runs step 2 and then generates `src/lib/api.d.ts` from `openapi.json` with [openapi-typescript](https://openapi-ts.dev/). See the frontend README.
+
+So **after changing a route schema, run `npm run gen:api` in `bookfrontend`**, then `npm run check` there to see what broke.
+
+Rules for writing schemas, so the generated types are useful:
+
+- **List always-present fields in `required`.** A property that isn't in `required` becomes optional (`author?: string`) in the frontend. Only list fields that really are always there, because Fastify's serializer throws (500) when a required field is missing from a response. In `Book`, `author`, `imageUrl` and `sourceUrl` are optional because some catalogue items don't have them.
+- **Use `enum` for fixed values** (roles, reading status, profile options). The frontend then gets a union type like `'Short' | 'Medium' | 'Long'` instead of `string`.
+- **Shared object shapes go in `app.ts`** with an `$id` and `instance.addSchema(...)`, and are used with `{$ref: "Book#"}`. The `refResolver` in `buildApp()` names them after their `$id`, so the frontend gets `components['schemas']['Book']` instead of `def-0`.
+- A route without a `response` schema gives the frontend `unknown`.
+
 ## Known issues
 
 Checked on 2026-10-10, not yet fixed:
 
 - **The database password is logged.** `src/Data/DB.ts` prints the full Postgres connection string, including the password, on startup.
 - **Startup race.** The MongoDB connection and `seedRoles()` in `src/index.ts` run in an async function that isn't awaited before `fastify.listen`, so the first requests can arrive before MongoDB is connected.
-- **`GET /` schema mismatch.** The route declares a `string` response but sends an object.
+- **`userID` type differs between routes.** `GET /readinglist` and the `/students/:studentId/readinglist` routes declare it as an `integer`, the other `/readinglist` routes as a `string` (the serializer turns the number into `"5"`). The frontend `ReadingList` type in `src/lib/types.ts` is still written by hand because of this.
+- **Patched `@fastify/swagger` in `node_modules`.** The installed copy has a hand-added `console.error('ROUTE ITER', ...)` (and `SWAGGER FN CALLED`) in `lib/spec/openapi/index.js`, which isn't in the published package and spams the logs. Run `npm ci` to restore it.
 - **No unique index on `userID`** in `readinglists` and `readingprofiles`, so nothing in the database enforces one list and one profile per user.
 - **`import:books` breaks reading lists.** It runs `Book.deleteMany({})` and re-inserts the catalogue, so every book gets a new `_id` and existing reading lists point to books that no longer exist.
 
-Note: `import "./Model/associations";` in `src/index.ts` looks unused, but it is required: importing it sets up the Sequelize associations.
+Note: `import "./Model/associations";` in `src/app.ts` looks unused, but it is required: importing it sets up the Sequelize associations.

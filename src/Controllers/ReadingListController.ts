@@ -52,6 +52,7 @@ export default function ReadingListController(fastify: FastifyInstance)
             response: {
                 '2xx': {
                     type: 'object',
+                    required: ['userID', 'book', 'status'],
                     properties: {
                         userID: {type: 'integer'},
                         _id: {type: 'string'},
@@ -106,6 +107,7 @@ export default function ReadingListController(fastify: FastifyInstance)
             response: {
                 '2xx': {
                     type: 'object',
+                    required: ['userID', 'book', 'status'],
                     properties: {
                         userID: {type: "string"},
                         book: {type: "array", items:
@@ -151,6 +153,7 @@ export default function ReadingListController(fastify: FastifyInstance)
                 response: {
                     '2xx': {
                         type: 'object',
+                        required: ['userID', 'book', 'status'],
                         properties: {
                             userID: {type: "string"},
                             //Book IDs when onlyId=true, full Book objects otherwise
@@ -200,6 +203,7 @@ export default function ReadingListController(fastify: FastifyInstance)
                 response: {
                     '2xx': {
                         type: 'object',
+                        required: ['userID', 'book', 'status'],
                         properties: {
                             userID: {type: "string"},
                             //Book IDs when onlyId=true, full Book objects otherwise
@@ -256,6 +260,7 @@ export default function ReadingListController(fastify: FastifyInstance)
                 response: {
                     '2xx': {
                         type: 'object',
+                        required: ['userID', 'book', 'status'],
                         properties: {
                             userID: {type: "string"},
                             //Book IDs when onlyId=true, full Book objects otherwise

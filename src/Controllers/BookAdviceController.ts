@@ -22,7 +22,7 @@ export default function BookAdviceController(fastify: FastifyInstance) {
                     items: {
                         allOf: [
                             {$ref: "Book#"},
-                            {type: 'object', properties: {motivation: {type: 'string'}}},
+                            {type: 'object', required: ['motivation'], properties: {motivation: {type: 'string'}}},
                         ]
                     }
                 },

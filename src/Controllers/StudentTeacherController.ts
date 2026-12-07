@@ -29,6 +29,7 @@ const userIdParam = (name: string) => ({
 
 const readingListResponse = {
     type: 'object',
+    required: ['userID', 'book', 'status'],
     properties: {
         userID: {type: 'integer'},
         _id: {type: 'string'},
@@ -62,6 +63,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
                     type: 'array',
                     items: {
                         type: 'object',
+                        required: ['id', 'userName', 'linked'],
                         properties: {
                             id: {type: 'integer'},
                             userName: {type: 'string'},
@@ -158,6 +160,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
                     type: 'array',
                     items: {
                         type: 'object',
+                        required: ['id', 'userName', 'email', 'readingProfile'],
                         properties: {
                             id: {type: 'integer'},
                             userName: {type: 'string'},

@@ -1,7 +1,10 @@
 import {FastifyInstance} from "fastify";
 import {signIn, signUp} from "../Services/AuthService";
 import User from "../Model/User";
-import {getUserRole} from "../Services/RoleService";
+import {getUserRole, RoleTitle} from "../Services/RoleService";
+
+//The API uses lowercase role names, the DB stores them capitalized
+const apiRoleNames = Object.values(RoleTitle).map(t => t.toLowerCase());
 
 // Kept in sync with RegOps.schema.body below manually — not derived automatically.
 interface RegisterBody {
@@ -27,6 +30,7 @@ const SignOps = {
         description: 'Log in with a username or email and password',
         body: {
             type: 'object',
+            required: ['password'],
             properties: {
                 username: {type: ['string', 'null']},
                 password: {type: 'string'},
@@ -38,6 +42,7 @@ const SignOps = {
         response: {
             '2xx': {
                 type: 'object',
+                required: ['access_token'],
                 properties: {
                     access_token: {type: 'string'},
                 }
@@ -55,6 +60,7 @@ const RegOps = {
         summary: "Register a User",
         body: {
             type: 'object',
+            required: ['username', 'password', 'email'],
             properties: {
                 username: {type: 'string'},
                 password: {type: 'string'},
@@ -66,6 +72,7 @@ const RegOps = {
         response: {
             '2xx': {
                 type: 'object',
+                required: ['access_token'],
                 properties: {
                     access_token: {type: 'string'},
                 }
@@ -85,11 +92,12 @@ const MeOps = {
         response: {
             '2xx': {
                 type: 'object',
+                required: ['id', 'userName', 'email'],
                 properties: {
                     id: {type: 'integer'},
                     userName: {type: 'string'},
                     email: {type: 'string'},
-                    role: {type: ['string', 'null']},
+                    role: {type: ['string', 'null'], enum: [...apiRoleNames, null]},
                 }
             },
             401: {

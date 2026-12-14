@@ -1,23 +1,8 @@
 import {FastifyInstance} from "fastify";
-import {isValidObjectId} from "mongoose";
-import {User, Role} from "../Model/associations";
-import {Book} from "../Model/Book";
-import {readingList} from "../Model/ReadingList";
-import {ReadingProfile} from "../Model/ReadingProfile";
-import {getUserRole, requireRole, RoleTitle} from "../Services/RoleService";
-import {statusResponseProperty, toResponse} from "./ReadingListController";
-import BadRequestError from "../Types/Errors/BadRequestError";
-import NotFoundError from "../Types/Errors/NotFoundError";
-import ConflictError from "../Types/Errors/ConflictError";
-
-const errorSchema = {
-    type: "object",
-    properties: {
-        statusCode: {type: "integer"},
-        error: {type: "string"},
-        message: {type: "string"},
-    }
-} as const;
+import {requireRole, RoleTitle} from "../Services/RoleService";
+import {getLinkedStudent, linkTeacher, listStudents, listTeachers, unlinkTeacher} from "../Services/StudentTeacherService";
+import {addBook, getReadingList} from "../Services/ReadingListService";
+import {errorSchema, statusResponseProperty} from "./Schemas";
 
 const userIdParam = (name: string) => ({
     type: "object",
@@ -38,16 +23,6 @@ const readingListResponse = {
         status: statusResponseProperty,
     }
 } as const;
-
-//Teachers only get to see students that linked themselves to them
-async function getLinkedStudent(teacherId: number, studentId: number): Promise<User> {
-    const teacher = await User.findByPk(teacherId);
-    const student = await User.findByPk(studentId, {attributes: ['id', 'userName', 'email']});
-    if (!teacher || !student || !(await teacher.hasStudent(student))) {
-        throw new NotFoundError("Student not found or not linked to you");
-    }
-    return student;
-}
 
 export default function StudentTeacherController(fastify: FastifyInstance) {
     // ---- Student side: a student links themselves to a teacher ----
@@ -76,14 +51,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const teachers = await User.findAll({
-            attributes: ['id', 'userName'],
-            include: {model: Role, attributes: [], where: {title: RoleTitle.Teacher}, through: {attributes: []}},
-            order: [['userName', 'ASC']],
-        });
-        const student = await User.findByPk(req.user!.userid);
-        const linkedIds = new Set((await student!.getTeachers({attributes: ['id']})).map(t => t.id));
-        return teachers.map(t => ({id: t.id, userName: t.userName, linked: linkedIds.has(t.id)}));
+        return listTeachers(Number(req.user!.userid));
     })
 
     fastify.post<{Params: {teacherId: number}}>("/teachers/:teacherId/link", {
@@ -102,16 +70,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
             }
         }
     }, async (req, res) => {
-        const {teacherId} = req.params;
-        if (await getUserRole(teacherId) !== RoleTitle.Teacher) {
-            throw new NotFoundError("Teacher not found");
-        }
-        const student = await User.findByPk(req.user!.userid);
-        const alreadyLinked = (await student!.getTeachers({where: {id: teacherId}, attributes: ['id']})).length > 0;
-        if (alreadyLinked) {
-            throw new ConflictError("You are already linked to this teacher");
-        }
-        await student!.addTeacher(teacherId);
+        await linkTeacher(Number(req.user!.userid), req.params.teacherId);
         await res.code(204).send();
     })
 
@@ -130,13 +89,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
             }
         }
     }, async (req, res) => {
-        const {teacherId} = req.params;
-        const student = await User.findByPk(req.user!.userid);
-        const linked = (await student!.getTeachers({where: {id: teacherId}, attributes: ['id']})).length > 0;
-        if (!linked) {
-            throw new NotFoundError("You are not linked to this teacher");
-        }
-        await student!.removeTeacher(teacherId);
+        await unlinkTeacher(Number(req.user!.userid), req.params.teacherId);
         await res.code(204).send();
     })
 
@@ -174,19 +127,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const teacher = await User.findByPk(req.user!.userid);
-        const students = await teacher!.getStudents({
-            attributes: ['id', 'userName', 'email'],
-            joinTableAttributes: [],
-            order: [['userName', 'ASC']],
-        });
-        const profiles = await ReadingProfile.find({userID: {$in: students.map(s => s.id)}}).lean();
-        //_id is stringified so the profile matches ReadingProfile# inside the anyOf
-        const profileByUser = new Map(profiles.map(p => [p.userID, {...p, _id: p._id.toString()}]));
-
-        return students
-            .map(s => ({id: s.id, userName: s.userName, email: s.email, readingProfile: profileByUser.get(s.id) ?? null}))
-            .filter(s => !req.query.profileOnly || s.readingProfile);
+        return listStudents(Number(req.user!.userid), req.query.profileOnly);
     })
 
     fastify.get<{Params: {studentId: number}, Querystring: {onlyId: boolean}}>("/students/:studentId/readinglist", {
@@ -212,8 +153,7 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
     }, async (req) => {
         const student = await getLinkedStudent(Number(req.user!.userid), req.params.studentId);
         //Don't create a list for the student just because the teacher looked, an empty one is returned instead
-        const list = await readingList.findOne({userID: student.id}) ?? new readingList({userID: student.id});
-        return toResponse(list, req.query.onlyId);
+        return getReadingList(student.id, req.query.onlyId);
     })
 
     fastify.post<{Params: {studentId: number}, Body: {book: string, onlyId?: boolean}}>("/students/:studentId/readinglist", {
@@ -241,19 +181,6 @@ export default function StudentTeacherController(fastify: FastifyInstance) {
         }
     }, async (req) => {
         const student = await getLinkedStudent(Number(req.user!.userid), req.params.studentId);
-        if (!isValidObjectId(req.body.book)) {
-            throw new BadRequestError("Invalid book id");
-        }
-        if (!(await Book.exists({_id: req.body.book}))) {
-            throw new NotFoundError("Book does not exist");
-        }
-        //$addToSet skips duplicates, upsert creates the ReadingList if the student doesn't have one yet
-        const list = await readingList.findOneAndUpdate(
-            {userID: student.id},
-            {$addToSet: {book: req.body.book}},
-            {new: true, upsert: true}
-        );
-        //upsert + new guarantees a document
-        return toResponse(list!, req.body.onlyId);
+        return addBook(student.id, req.body.book, req.body.onlyId);
     })
 }

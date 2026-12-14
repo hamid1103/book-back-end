@@ -1,31 +1,12 @@
 import {FastifyInstance} from "fastify";
-import {Book, MaterialType} from "../Model/Book";
-import NotFoundError from "../Types/Errors/NotFoundError";
+import {MaterialType} from "../Model/Book";
+import {BookFilter, findBooks, getBookById, getGenres} from "../Services/BookService";
+import {errorSchema as ErrorResponse} from "./Schemas";
 
-interface BooksQuery {
+interface BooksQuery extends BookFilter {
     qpage: number;
     qlimit: number;
-    title?: string;
-    author?: string;
-    genre?: string[];
-    tags?: string[];
-    readingLevel?: string[];
-    materialType?: MaterialType[];
 }
-
-//Escape user input so it is matched literally inside a RegExp
-function escapeRegex(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-const ErrorResponse = {
-    type: 'object',
-    properties: {
-        statusCode: {type: 'integer'},
-        error: {type: 'string'},
-        message: {type: 'string'},
-    }
-} as const;
 
 export default function BookController(fastify: FastifyInstance) {
     fastify.get<{Querystring: BooksQuery}>('/books', {
@@ -68,28 +49,8 @@ export default function BookController(fastify: FastifyInstance) {
         }
     }, async (req) => {
         //Schema validates and applies the defaults, so these are always positive integers
-        const {qpage: page, qlimit: limit, title, author, genre, tags, readingLevel, materialType} = req.query;
-
-        const filter: Record<string, unknown> = {};
-        if (title) filter.title = {$regex: escapeRegex(title), $options: 'i'};
-        if (author) filter.author = {$regex: escapeRegex(author), $options: 'i'};
-        if (genre?.length) filter.genre = {$in: genre};
-        if (tags?.length) filter.tags = {$in: tags};
-        if (readingLevel?.length) filter.readingLevel = {$in: readingLevel};
-        if (materialType?.length) filter.materialType = {$in: materialType};
-
-        const books = await Book.find(filter)
-            .skip((page-1)*limit)
-            .limit(limit).exec()
-
-        const totalBooks = await Book.countDocuments(filter)
-        const meta = {
-            total: totalBooks,
-            page: page,
-            limit: limit,
-        };
-
-        return {meta, books};
+        const {qpage, qlimit, ...filter} = req.query;
+        return findBooks(qpage, qlimit, filter);
     })
 
     fastify.get('/books/genres', {
@@ -102,11 +63,7 @@ export default function BookController(fastify: FastifyInstance) {
             }
         }
     }, async () => {
-        //distinct flattens the tags arrays and can be answered from the tags index
-        const tags = await Book.distinct("tags");
-        //Books with a null/missing tag make distinct return a null entry somewhere in the array, so drop anything that isn't a string
-        const genres = tags.filter((tag): tag is string => typeof tag === "string");
-        return genres.sort((a, b) => a.localeCompare(b));
+        return getGenres();
     })
 
     fastify.get<{Params: {bookId: string}}>('/books/:bookId', {
@@ -129,11 +86,6 @@ export default function BookController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const { bookId } = req.params
-        const book = await Book.findById(bookId)
-        if (!book) {
-            throw new NotFoundError("Book does not exist");
-        }
-        return book;
+        return getBookById(req.params.bookId);
     })
 }

@@ -1,18 +1,14 @@
 import {FastifyInstance} from "fastify";
 import UnauthorizedError from "../Types/Errors/UnauthorizedError";
-import NotFoundError from "../Types/Errors/NotFoundError";
-import ConflictError from "../Types/Errors/ConflictError";
-import {LanguageLevel, ReadingLength, ReadingMotivation, ReadingProfile} from "../Model/ReadingProfile";
-
-//The enums are numeric, so Object.values would also return the numbers. Only keep the names ("A2", "Short", ...)
-export const enumNames = (e: object) => Object.keys(e).filter(key => isNaN(Number(key)));
-
-interface ReadingProfileBody {
-    languageLevel: string;
-    genre: string[];
-    length: string;
-    ReadingMotivation: string;
-}
+import {LanguageLevel, ReadingLength, ReadingMotivation} from "../Model/ReadingProfile";
+import {
+    createReadingProfile,
+    deleteReadingProfile,
+    getReadingProfile,
+    ReadingProfileInput as ReadingProfileBody,
+    updateReadingProfile,
+} from "../Services/ReadingProfileService";
+import {enumNames, errorSchema} from "./Schemas";
 
 const readingProfileBodySchema = {
     type: "object",
@@ -23,15 +19,6 @@ const readingProfileBodySchema = {
         genre: {type: "array", items: {type: "string"}},
         length: {type: "string", enum: enumNames(ReadingLength)},
         ReadingMotivation: {type: "string", enum: enumNames(ReadingMotivation)},
-    }
-};
-
-const errorSchema = {
-    type: "object",
-    properties: {
-        statusCode: {type: "integer"},
-        error: {type: "string"},
-        message: {type: "string"},
     }
 };
 
@@ -49,11 +36,7 @@ export default function ReadingProfileController(fastify: FastifyInstance) {
         }
     }, async (request, res) => {
         if (!request.user) throw new UnauthorizedError("Not logged in.");
-        const userReadingProfile = await ReadingProfile.findOne({userID: Number(request.user.userid)});
-        if (!userReadingProfile) {
-            throw new NotFoundError("Reading Profile not Found");
-        }
-        await res.send(userReadingProfile);
+        await res.send(await getReadingProfile(Number(request.user.userid)));
     })
 
     fastify.post<{Body: ReadingProfileBody}>("/reading-profile", {
@@ -71,13 +54,8 @@ export default function ReadingProfileController(fastify: FastifyInstance) {
         }
     }, async (request, res) => {
         if (!request.user) throw new UnauthorizedError("Not logged in.");
-        const userID = Number(request.user.userid);
-        if (await ReadingProfile.exists({userID})) {
-            throw new ConflictError("Reading Profile already exists, use PUT to update it");
-        }
-        const userReadingProfile = new ReadingProfile({...request.body, userID});
-        await userReadingProfile.save();
-        await res.code(201).send(userReadingProfile);
+        const profile = await createReadingProfile(Number(request.user.userid), request.body);
+        await res.code(201).send(profile);
     })
 
     fastify.put<{Body: ReadingProfileBody}>("/reading-profile", {
@@ -95,15 +73,7 @@ export default function ReadingProfileController(fastify: FastifyInstance) {
         }
     }, async (request, res) => {
         if (!request.user) throw new UnauthorizedError("Not logged in.");
-        const userReadingProfile = await ReadingProfile.findOneAndUpdate(
-            {userID: Number(request.user.userid)},
-            request.body,
-            {new: true, runValidators: true}
-        );
-        if (!userReadingProfile) {
-            throw new NotFoundError("Reading Profile not Found");
-        }
-        await res.send(userReadingProfile);
+        await res.send(await updateReadingProfile(Number(request.user.userid), request.body));
     })
 
     fastify.delete("/reading-profile", {
@@ -119,10 +89,7 @@ export default function ReadingProfileController(fastify: FastifyInstance) {
         }
     }, async (request, res) => {
         if (!request.user) throw new UnauthorizedError("Not logged in.");
-        const deleted = await ReadingProfile.findOneAndDelete({userID: Number(request.user.userid)});
-        if (!deleted) {
-            throw new NotFoundError("Reading Profile not Found");
-        }
+        await deleteReadingProfile(Number(request.user.userid));
         await res.code(204).send();
     })
 }

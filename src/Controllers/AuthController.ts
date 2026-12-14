@@ -1,10 +1,7 @@
 import {FastifyInstance} from "fastify";
 import {signIn, signUp} from "../Services/AuthService";
-import User from "../Model/User";
-import {getUserRole, RoleTitle} from "../Services/RoleService";
-
-//The API uses lowercase role names, the DB stores them capitalized
-const apiRoleNames = Object.values(RoleTitle).map(t => t.toLowerCase());
+import {getUserProfile} from "../Services/UserService";
+import {apiRoleNames} from "./Schemas";
 
 // Kept in sync with RegOps.schema.body below manually — not derived automatically.
 interface RegisterBody {
@@ -122,15 +119,8 @@ export default function AuthController(fastify: FastifyInstance) {
 
     fastify.get("/me", MeOps, async (request, reply) => {
         if (!request.user) return reply.code(401).send({message:"Unauthorized"})
-        const user = await User.findByPk(request.user.userid, {
-            attributes: ['id', 'userName', 'email'],
-        });
+        const user = await getUserProfile(request.user.userid);
         if (!user) return reply.code(401).send({message: "Unauthorized"})
-        return {
-            id: user.id,
-            userName: user.userName,
-            email: user.email,
-            role: (await getUserRole(user.id))?.toLowerCase(),
-        };
+        return {...user, role: user.role?.toLowerCase()};
     })
 }

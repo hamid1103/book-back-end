@@ -1,21 +1,7 @@
 import {FastifyInstance} from "fastify";
-import {Op} from "sequelize";
-import {User, Role, UserRole} from "../Model/associations";
-import {assignRole, DEFAULT_ROLE, getUserRole, parseRoleTitle, requireRole, RoleTitle} from "../Services/RoleService";
-import BadRequestError from "../Types/Errors/BadRequestError";
-import NotFoundError from "../Types/Errors/NotFoundError";
-
-const errorSchema = {
-    type: "object",
-    properties: {
-        statusCode: {type: "integer"},
-        error: {type: "string"},
-        message: {type: "string"},
-    }
-} as const;
-
-//The API uses lowercase role names, the DB stores them capitalized
-const apiRoleNames = Object.values(RoleTitle).map(t => t.toLowerCase());
+import {parseRoleTitle, requireRole, RoleTitle} from "../Services/RoleService";
+import {changeUserRole, listUsers} from "../Services/UserService";
+import {apiRoleNames, errorSchema} from "./Schemas";
 
 export default function AdminController(fastify: FastifyInstance) {
     fastify.get<{Querystring: {q?: string}}>("/users", {
@@ -49,20 +35,8 @@ export default function AdminController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const q = req.query.q?.trim();
-        //Same ordering as getUserRole, so Roles[0] is the active role, without a query per user
-        const users = await User.findAll({
-            attributes: ['id', 'userName', 'email'],
-            where: q ? {[Op.or]: [{userName: {[Op.iLike]: `%${q}%`}}, {email: {[Op.iLike]: `%${q}%`}}]} : undefined,
-            include: {model: Role, attributes: ['title'], through: {attributes: ['assignmentDate']}},
-            order: [['userName', 'ASC'], [Role, UserRole, 'assignmentDate', 'DESC']],
-        });
-        return users.map(u => ({
-            id: u.id,
-            userName: u.userName,
-            email: u.email,
-            role: (u.Roles?.[0]?.title ?? DEFAULT_ROLE).toLowerCase(),
-        }));
+        const users = await listUsers(req.query.q);
+        return users.map(u => ({...u, role: u.role.toLowerCase()}));
     })
 
     fastify.put<{Params: {userId: number}, Body: {role: string}}>("/users/:userId/role", {
@@ -102,16 +76,8 @@ export default function AdminController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const {userId} = req.params;
-        if (userId === Number(req.user!.userid)) {
-            throw new BadRequestError("You can't change your own role");
-        }
-        const user = await User.findByPk(userId, {attributes: ['id', 'userName']});
-        if (!user) {
-            throw new NotFoundError("User not found");
-        }
         //The schema enum already guarantees a valid role
-        await assignRole(user.id, parseRoleTitle(req.body.role)!);
-        return {id: user.id, userName: user.userName, role: (await getUserRole(user.id))?.toLowerCase()};
+        const user = await changeUserRole(Number(req.user!.userid), req.params.userId, parseRoleTitle(req.body.role)!);
+        return {...user, role: user.role?.toLowerCase()};
     })
 }

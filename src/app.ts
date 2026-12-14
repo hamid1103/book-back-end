@@ -13,7 +13,7 @@ import BookController from "./Controllers/BookController";
 import ReadingListController from "./Controllers/ReadingListController";
 import {MaterialType} from "./Model/Book";
 import {LanguageLevel, ReadingLength, ReadingMotivation} from "./Model/ReadingProfile";
-import {enumNames} from "./Controllers/ReadingProfileController";
+import {enumNames} from "./Controllers/Schemas";
 import BookAdviceController from "./Controllers/BookAdviceController";
 import ReadingProfileController from "./Controllers/ReadingProfileController";
 import StudentTeacherController from "./Controllers/StudentTeacherController";

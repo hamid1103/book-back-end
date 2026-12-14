@@ -1,7 +1,5 @@
 import {FastifyInstance} from "fastify";
-import {Book} from "../Model/Book";
-import {ReadingProfile} from "../Model/ReadingProfile";
-import {AdviceProfile, anonymousAdvice, pickAdvice} from "../Services/AdviceService";
+import {getAdvice} from "../Services/AdviceService";
 
 export default function BookAdviceController(fastify: FastifyInstance) {
     fastify.get<{Querystring: {amount: number}}>('/advice', {
@@ -29,22 +27,8 @@ export default function BookAdviceController(fastify: FastifyInstance) {
             }
         }
     }, async (req) => {
-        const { amount } = req.query;
-
-        const profile = req.user
-            ? await ReadingProfile.findOne({userID: Number(req.user.userid)}).lean<AdviceProfile>()
-            : null;
-
-        if (!profile) {
-            const books = await Book.aggregate([
-                {$sample: {size: amount}}
-            ]);
-            return anonymousAdvice(books);
-        }
-
-        //The catalogue is ~180 items, so scoring all of them in memory is fine for the Proof of Concept
-        const books = await Book.find({}).lean();
-        return pickAdvice(books, profile, amount);
+        const userId = req.user ? Number(req.user.userid) : undefined;
+        return getAdvice(userId, req.query.amount);
     })
 
 }

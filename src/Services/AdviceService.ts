@@ -1,8 +1,9 @@
-import {MaterialType} from "../Model/Book";
+import {Book, MaterialType} from "../Model/Book";
+import {ReadingProfile} from "../Model/ReadingProfile";
 
 //Proof of Concept matching. The catalogue data is thin (no genres, few tags, no length),
 //so the score uses whatever signals exist and the motivation text is partly simulated.
-//Everything here is pure so it can be unit tested without a database.
+//Everything except getAdvice is pure so it can be unit tested without a database.
 
 export interface AdviceBook {
     _id: unknown;
@@ -118,6 +119,24 @@ export function pickAdvice<T extends AdviceBook>(
 //Users without a profile get random books with a generic (simulated) motivation
 export function anonymousAdvice<T extends AdviceBook>(books: T[], random: () => number = Math.random): Advice<T>[] {
     return books.map(book => ({...book, motivation: pick(ANONYMOUS_TEXT, random)}));
+}
+
+//Users with a reading profile get books matched to it, everyone else (or anonymous users) gets random books
+export async function getAdvice(userId: number | undefined, amount: number) {
+    const profile = userId !== undefined
+        ? await ReadingProfile.findOne({userID: userId}).lean<AdviceProfile>()
+        : null;
+
+    if (!profile) {
+        const books = await Book.aggregate([
+            {$sample: {size: amount}}
+        ]);
+        return anonymousAdvice(books);
+    }
+
+    //The catalogue is ~180 items, so scoring all of them in memory is fine for the Proof of Concept
+    const books = await Book.find({}).lean();
+    return pickAdvice(books, profile, amount);
 }
 
 function pick<T>(items: T[], random: () => number): T {

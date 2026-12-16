@@ -1,5 +1,7 @@
 import {loadEnvFile} from "node:process";
-loadEnvFile();
+import {existsSync} from "node:fs";
+//.env is optional: in Docker and CI the variables come from the environment
+if (existsSync(".env")) loadEnvFile();
 import User from "../Model/User";
 import Role from "../Model/Role";
 import UserRole from "../Model/UserRole";

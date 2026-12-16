@@ -1,7 +1,9 @@
 import * as mongoose from "mongoose";
 import {loadEnvFile} from "node:process";
+import {existsSync} from "node:fs";
 
-loadEnvFile();
+//.env is optional: in Docker and CI the variables come from the environment
+if (existsSync(".env")) loadEnvFile();
 
 //ENV Vars
 const MONGOSTRING = process.env.MONGOSTRING;
@@ -30,7 +32,8 @@ const fastify = buildApp({
 })
 
 // Run the server!
-fastify.listen({port: 3000}, function (err) {
+//HOST=0.0.0.0 in Docker, so other containers can reach the API. Defaults to localhost for local dev
+fastify.listen({port: 3000, host: process.env.HOST ?? "localhost"}, function (err) {
     if (err) {
         fastify.log.error(err)
         process.exit(1)

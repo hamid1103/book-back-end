@@ -1,5 +1,6 @@
 //sequelize-cli config. Reads the same .env variables as src/Data/DB.ts
-process.loadEnvFile();
+//.env is optional: in Docker the variables come from the environment
+if (require("fs").existsSync(".env")) process.loadEnvFile();
 
 const config = {
     username: process.env.DBUSER,

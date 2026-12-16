@@ -1,10 +1,12 @@
 import path from "node:path";
 import {loadEnvFile} from "node:process";
+import {existsSync} from "node:fs";
 import mongoose from "mongoose";
 import * as XLSX from "xlsx";
 import {Book, MaterialType} from "../Model/Book";
 
-loadEnvFile();
+//.env is optional: in Docker and CI the variables come from the environment
+if (existsSync(".env")) loadEnvFile();
 
 const MONGOSTRING = process.env.MONGOSTRING;
 if (!MONGOSTRING) throw new Error("MongoDB connection string required in .env");

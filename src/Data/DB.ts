@@ -1,7 +1,9 @@
 import {Sequelize} from "sequelize";
 import {loadEnvFile} from "node:process";
+import {existsSync} from "node:fs";
 
-loadEnvFile();
+//.env is optional: in Docker and CI the variables come from the environment
+if (existsSync(".env")) loadEnvFile();
 
 
 const DBUSER = process.env.DBUSER;

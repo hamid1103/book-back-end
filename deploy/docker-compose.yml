@@ -1,0 +1,58 @@
+# Production stack on the Droplet. Copy this file, the Caddyfile and a filled-in .env to /opt/bookie/.
+# The GitHub deploy workflows only pull and restart `frontend` and `backend`.
+services:
+  caddy:
+    image: caddy:2
+    ports: ['80:80', '443:443']   # the ONLY published ports; never add ports to the other services
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend]
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/hamid1103/book-front-end:${FRONTEND_TAG:-latest}
+    environment:
+      BACKEND_URL: http://backend:3000
+      ORIGIN: https://${DOMAIN}     # SvelteKit adapter-node needs this for form posts
+    depends_on: [backend]
+    restart: unless-stopped
+
+  backend:
+    image: ghcr.io/hamid1103/book-back-end:${BACKEND_TAG:-latest}
+    environment:
+      SECRETKEY: ${SECRETKEY}
+      DBUSER: ${DBUSER}
+      DBPASSWORD: ${DBPASSWORD}
+      DBNAME: ${DBNAME}
+      DBURL: postgres               # service name on the Docker network
+      DBPORT: 5432
+      MONGOSTRING: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/bookie?authSource=admin
+    depends_on: [postgres, mongo]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DBUSER}
+      POSTGRES_PASSWORD: ${DBPASSWORD}
+      POSTGRES_DB: ${DBNAME}
+    volumes: [pg_data:/var/lib/postgresql/data]
+    restart: unless-stopped
+
+  mongo:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+    volumes: [mongo_data:/data/db]
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:
+  mongo_data:

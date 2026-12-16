@@ -1,0 +1,11 @@
+{
+  "models": ["xiaomi/mimo-v2.6-flash", "openrouter/free"],
+  "docs_dir": "docs",
+  "changelog": "CHANGELOG.md",
+  "initial_commit_window": 20,
+  "max_diff_chars": 40000,
+  "modules": {
+    "api": "src/api/",
+    "core": "src/core/"
+  }
+}

@@ -2,6 +2,8 @@
 
 Production setup for the Droplet. See `docs/CI-CD.md` §5 in the project for the full explanation.
 
+MongoDB is **not** part of this stack by default (RAM): create a hosted MongoDB (e.g. Atlas), allow the Droplet's IP, and put its connection string in `MONGOSTRING` in `.env`.
+
 First time, on the Droplet as the `deploy` user:
 
 ```bash

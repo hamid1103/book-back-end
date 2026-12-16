@@ -1,0 +1,54 @@
+name: docgen
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:       # prevents the docs PR merge from re-triggering a run
+      - "docs/**"
+      - "CHANGELOG.md"
+  workflow_dispatch:
+  workflow_call:        # lets the second repo reuse this workflow
+    secrets:
+      OPENROUTER_API_KEY:
+        required: true
+      DOCGEN_TOKEN: # PAT, so CI runs on the docs PR
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docgen
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate docs
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python scripts/docgen.py
+
+      - name: Open docs PR
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.DOCGEN_TOKEN }} # GITHUB_TOKEN PRs do not trigger CI
+          branch: docgen/update
+          title: "docs: update changelog and module docs"
+          body: |
+            Auto-generated from commits on `main` by docgen.
+            Please review for accuracy before merging; look for `TODO(docgen)` markers.
+          commit-message: "docs: update changelog and module docs"
+          add-paths: |
+            CHANGELOG.md
+            docs/**

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']        # every task branch, not only main
+  pull_request:
+    branches: [main]
+  workflow_call:            # deploy.yml runs this again on the merged commit
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22  # same as the Docker image
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Security audit (fail on high/critical)
+        run: npm audit --audit-level=high
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test (tsc + node --test)
+        run: |
+          cp .env.example .env   # dummy values; unit tests don't connect to a database
+          npm test
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Docker build (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

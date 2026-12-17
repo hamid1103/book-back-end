@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Deploy workflow no longer tracks generated docgen state, so doc generation changes no longer trigger or affect deployments
+
+
 ### Added
 - Reading list endpoints with POST/DELETE support, backed by a new `ReadingListService` and model updates
 - Book advice and reading profile features, including an `AdviceService` for generating book recommendations and profile grading

@@ -3,6 +3,9 @@ name: Deploy
 on:
   push:
     branches: [main]        # direct pushes are blocked, so this means: after a PR merge
+    paths-ignore: # docgen PRs only change these; no new image needed
+      - "docs/**"
+      - "CHANGELOG.md"
   workflow_dispatch:        # manual (re)deploy from the Actions tab
 
 concurrency:
